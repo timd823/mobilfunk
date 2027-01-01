@@ -7,7 +7,7 @@ options:
 settings:
   base:
     # Shown in the app and in the release title. Every version has a section in CHANGELOG.md.
-    MARKETING_VERSION: "0.1.1"
+    MARKETING_VERSION: "0.1.2"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"

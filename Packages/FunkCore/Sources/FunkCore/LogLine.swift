@@ -24,14 +24,46 @@ public enum LogLine {
     }
 
     private static func packet(_ rest: Substring, head: Substring) -> ModemEvent? {
-        guard let end = rest.firstIndex(of: "]") else { return nil }
-        let text = rest[..<end]
-        if text == "<private>" { return .hidden }
-        guard let data = Data(base64Encoded: String(text)), let packet = ModemPacket(data) else { return .other("unlesbar") }
+        if rest.hasPrefix("<private>") { return .hidden }
+        guard let packet = decode(rest) else { return .other("unlesbar") }
         let slot = packet.slot ?? head.range(of: "Sim=").flatMap { Int(head[$0.upperBound...].prefix { $0.isNumber }) }
         if let cells = packet.cells { return .cells(slot: slot, cells, complete: false) }
         if let signal = packet.signal { return .signal(slot: slot, signal) }
         return .other(packet.name)
+    }
+
+    /// The bytes after "Bin=[". In log files they are base64, the live log may spell them
+    /// differently: the spelling that gives a whole packet is the right one.
+    static func decode(_ rest: Substring) -> ModemPacket? {
+        let end = rest.firstIndex(of: "]")
+        let text = rest[..<(end ?? rest.endIndex)].trimmingCharacters(in: CharacterSet(charactersIn: " \n<>'\"{}()"))
+        let spellings = [Data(base64Encoded: text), hex(text), looseBase64(text), decimal(text)].compactMap { $0 }
+        for data in spellings { if let packet = ModemPacket(data) { return packet } }
+        guard end == nil else { return nil }
+        for data in spellings { if let packet = ModemPacket(data, cut: true) { return packet } }
+        return nil
+    }
+
+    /// "010C00", "01 0c 00", "0x010c00" or "length = 3, bytes = 0x010c00"
+    private static func hex(_ text: String) -> Data? {
+        let body = text.range(of: "bytes = ").map { text[$0.upperBound...] } ?? text[...]
+        let digits = Array(body.replacingOccurrences(of: "0x", with: "").utf8.filter { !" \n,:-".utf8.contains($0) })
+        let values = digits.compactMap { Character(UnicodeScalar($0)).hexDigitValue }
+        guard values.count == digits.count, values.count >= 2 else { return nil }
+        return Data(stride(from: 0, to: values.count - 1, by: 2).map { UInt8(values[$0] << 4 | values[$0 + 1]) })
+    }
+
+    /// Without padding, with line breaks, or cut off.
+    private static func looseBase64(_ text: String) -> Data? {
+        var clean = text.filter { !$0.isWhitespace && $0 != "=" }.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        if clean.count % 4 == 1 { clean.removeLast() }
+        return Data(base64Encoded: clean + String(repeating: "=", count: (4 - clean.count % 4) % 4))
+    }
+
+    /// "1, 12, 0"
+    private static func decimal(_ text: String) -> Data? {
+        let parts = text.split(separator: ",").map { UInt8($0.trimmingCharacters(in: .whitespaces)) }
+        return parts.count > 1 && !parts.contains(nil) ? Data(parts.compactMap { $0 }) : nil
     }
 
     // MARK: Diagnosis
@@ -40,10 +72,9 @@ public enum LogLine {
     /// value is missing on an iPhone that is not at hand.
     public static func outline(_ message: String) -> String {
         if let start = message.range(of: "Bin=[") {
-            let text = message[start.upperBound...].prefix { $0 != "]" }
-            if text == "<private>" { return "Paket verborgen" }
-            guard let data = Data(base64Encoded: String(text)) else { return "Paket unlesbar" }
-            return ModemPacket(data)?.outline ?? "Paket unbekannt, \(data.count) Bytes, beginnt mit \(data.prefix(4).map { String(format: "%02x", $0) }.joined())"
+            let rest = message[start.upperBound...]
+            if rest.hasPrefix("<private>") { return "Paket verborgen" }
+            return decode(rest)?.outline ?? "Paket unlesbar: " + spelling(rest)
         }
         if message.contains("CellInfo"), let start = message.range(of: "info=(") {
             let open = ["rat", "type", "neighbortype", "cellradioaccesstechnology", "celltype", "rsrp", "rsrq", "deploymenttype", "scs"]
@@ -52,7 +83,26 @@ public enum LogLine {
             }
             return "Text: " + (cells.isEmpty ? "leer" : cells.joined(separator: " | "))
         }
+        if let values = SignalReader.measurement(message) {
+            let snr = values.snr.map { "\($0.truncatingRemainder(dividingBy: 1) == 0 ? "" : "mit Komma ")\($0 <= -20 ? "bis -20" : $0 < 0 ? "-19 bis 0" : $0 <= 30 ? "0 bis 30" : "über 30")" }
+            return "Messung: rsrp \(values.rsrp == nil ? "fehlt" : "da"), snr \(snr ?? "fehlt")"
+        }
+        if let request = SignalReader.request(message) { return "Messung angefragt: domain=\(request.domain) instance=\(request.instance)" }
         return "Zeile: " + masked(message)
+    }
+
+    /// How an unknown text is spelled: which kinds of characters, not which ones.
+    private static func spelling(_ text: Substring) -> String {
+        let body = text.prefix { $0 != "]" }
+        var kinds: [String] = []
+        if body.contains(where: \.isNumber) { kinds.append("0-9") }
+        if body.contains(where: { ("a"..."f").contains($0) }) { kinds.append("a-f") }
+        if body.contains(where: { ("A"..."F").contains($0) }) { kinds.append("A-F") }
+        if body.contains(where: { ("g"..."z").contains($0) }) { kinds.append("g-z") }
+        if body.contains(where: { ("G"..."Z").contains($0) }) { kinds.append("G-Z") }
+        kinds += Set(body.filter { !$0.isLetter && !$0.isNumber }).sorted().map { "„\($0)“" }
+        let size = body.count < 8 ? "kurz" : body.count < 200 ? "mittel" : "lang"
+        return "beginnt „\(body.prefix(3))“, \(size), Zeichen \(kinds.joined(separator: " "))\(text.contains("]") ? "" : ", ohne Ende")"
     }
 
     /// Keeps plain words and small negative numbers (measurements). Everything in quotes and
@@ -131,8 +181,9 @@ public enum LogLine {
         let type = (v["celltype"] ?? v["type"] ?? "").lowercased().replacingOccurrences(of: "celltype", with: "")
         let mcc = number("mcc").flatMap { (200...999).contains($0) ? $0 : nil }
         let channel = technology == .nr ? number("nrarfcn", "arfcn", "uarfcn") : number("uarfcn", "earfcn", "arfcn")
-        return Cell(technology: technology,
-                    role: type.hasPrefix("neighbo") ? .neighbor : mcc == nil ? .secondary : .serving,
+        // Besides "serving" there are "neighbor" and "detected".
+        let inUse = type == "serving" || technology == .nr && !type.hasPrefix("neighbo") && type != "detected"
+        return Cell(technology: technology, role: !inUse ? .neighbor : mcc == nil ? .secondary : .serving,
                     mcc: mcc, mnc: mcc == nil ? nil : number("mnc"), area: positive(number("tac", "lac")),
                     cellID: positive(number("cellid")).map(Int64.init), physicalID: number("pid", "pci"),
                     band: positive(number("bandinfo", "band")), channel: channel,

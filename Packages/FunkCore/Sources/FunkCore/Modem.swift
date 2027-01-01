@@ -47,17 +47,19 @@ public struct ModemPacket {
     /// "QMI 03/0051", for the diagnosis.
     public var name: String { String(format: "%@ %02x/%04x", kind.rawValue, service, message) }
 
-    public init?(_ data: Data) {
+    /// `cut` = the log line ended early, then the fields that are whole count.
+    public init?(_ data: Data, cut: Bool = false) {
         let b = Bytes(data)
-        if b.uint(0, 1) == 0x01 { self.init(qmi: b) } else { self.init(ari: b) }
+        if b.uint(0, 1) == 0x01 { self.init(qmi: b, cut: cut) } else { self.init(ari: b, cut: cut) }
     }
 
-    private init?(qmi b: Bytes) {
+    private init?(qmi b: Bytes, cut: Bool) {
         // QMUX header (6), transaction (service 0: 2, else 3), message ID and length (4)
-        guard let length = b.uint(1, 2), Int(length) == b.count - 1, let service = b.uint(4, 1) else { return nil }
+        func fits(_ size: UInt64, _ there: Int) -> Bool { Int(size) == there || cut && Int(size) > there }
+        guard let length = b.uint(1, 2), fits(length, b.count - 1), let service = b.uint(4, 1) else { return nil }
         let transaction = service == 0 ? 2 : 3
         guard let flags = b.uint(6, 1), let message = b.uint(6 + transaction, 2),
-              let size = b.uint(8 + transaction, 2), Int(size) == b.count - 10 - transaction else { return nil }
+              let size = b.uint(8 + transaction, 2), fits(size, b.count - 10 - transaction) else { return nil }
         kind = .qmi
         self.service = Int(service)
         self.message = Int(message)
@@ -65,17 +67,20 @@ public struct ModemPacket {
         var fields: [(Int, Bytes)] = []
         var at = 10 + transaction
         while at < b.count {
-            guard let type = b.uint(at, 1), let n = b.uint(at + 1, 2), let value = b.slice(at + 3, Int(n)) else { return nil }
+            guard let type = b.uint(at, 1), let n = b.uint(at + 1, 2), let value = b.slice(at + 3, Int(n)) else {
+                if cut { break }
+                return nil
+            }
             fields.append((Int(type), value))
             at += 3 + Int(n)
         }
         self.fields = fields
     }
 
-    private init?(ari b: Bytes) {
+    private init?(ari b: Bytes, cut: Bool) {
         // The fields of the 12 byte header are packed without regard to byte borders.
         guard b.uint(0, 4) == 0xAB7E_C0DE, let word1 = b.uint(4, 4), let word2 = b.uint(8, 2),
-              Int(word1 >> 17) == b.count - 12 else { return nil }
+              Int(word1 >> 17) == b.count - 12 || cut && Int(word1 >> 17) > b.count - 12 else { return nil }
         kind = .ari
         service = Int(word1 >> 3 & 0x3f)
         message = Int(word2 >> 6)
@@ -83,9 +88,11 @@ public struct ModemPacket {
         var fields: [(Int, Bytes)] = []
         var at = 12
         while at < b.count {
-            guard let head = b.uint(at, 4) else { return nil }
+            guard let head = b.uint(at, 4), let value = b.slice(at + 4, Int(head >> 18)) else {
+                if cut { break }
+                return nil
+            }
             let n = Int(head >> 18)
-            guard let value = b.slice(at + 4, n) else { return nil }
             fields.append((Int(head >> 1 & 0xfff), value))
             at += 4 + n
         }
@@ -93,8 +100,10 @@ public struct ModemPacket {
     }
 
     /// Name, and the type and size of each field: shows which layout a modem uses, without any value.
+    /// Only for messages about the network, the others have too many shapes.
     public var outline: String {
-        ([name] + fields.map { String(format: "%02x:%d%@", $0.type, $0.value.count, $0.value.isZero ? "-" : "") }).joined(separator: " ")
+        guard service == (kind == .qmi ? 3 : 9), !isRequest else { return name + (isRequest ? " Anfrage" : "") }
+        return ([name] + fields.map { String(format: "%02x:%d%@", $0.type, $0.value.count, $0.value.isZero ? "-" : "") }).joined(separator: " ")
     }
 
     private func field(_ type: Int) -> Bytes? { fields.first { $0.type == type }?.value }

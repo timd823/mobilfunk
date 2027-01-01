@@ -115,15 +115,18 @@ public struct Signal: Codable, Equatable, Sendable {
     public var gsm: Values?
     public var lte: Values?
     public var nr: Values?
+    /// What iOS tells its own services about the connection, without saying if it is LTE or 5G.
+    public var system: Values?
     /// Apple's and Intel's modems only give a share of the best value (0...1).
     public var relativeStrength: Double?
     public var relativeQuality: Double?
 
-    public init(gsm: Values? = nil, lte: Values? = nil, nr: Values? = nil,
+    public init(gsm: Values? = nil, lte: Values? = nil, nr: Values? = nil, system: Values? = nil,
                 relativeStrength: Double? = nil, relativeQuality: Double? = nil) {
         self.gsm = gsm
         self.lte = lte
         self.nr = nr
+        self.system = system
         self.relativeStrength = relativeStrength
         self.relativeQuality = relativeQuality
     }

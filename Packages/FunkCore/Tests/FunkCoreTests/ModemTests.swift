@@ -168,4 +168,55 @@ final class ModemTests: XCTestCase {
         XCTAssertEqual(LogLine.outline("phone=+4915100000 a=\"Tim 1\" id=AB12-C rsrp=-97 big=-12345 SignalStrength x"),
                        "Zeile: phone=# a=\"…\" id=# rsrp=-97 big=# SignalStrength x")
     }
+
+    func testSpellingsOfTheLiveLog() throws {
+        let data = Demo.qmi(message: 0x5556, [(0xe4, Demo.nrCell(mcc: 0, mnc: 0, band: 3, tac: 0, cell: 0, channel: 372_000, pci: 5, mhz: 20))])
+        let hex = data.map { String(format: "%02X", $0) }, plain = data.base64EncodedString()
+        let spellings = [plain, plain.replacingOccurrences(of: "=", with: ""), "'\(plain)'", "<\(plain)>", hex.joined(), hex.joined(separator: " "),
+                         "<" + hex.joined(separator: " ").lowercased() + ">", "0x" + hex.joined().lowercased(), hex.map { "0x" + $0 }.joined(separator: ", "),
+                         "{length = \(data.count), bytes = 0x\(hex.joined().lowercased())}", data.map { String($0) }.joined(separator: ", ")]
+        for text in spellings {
+            guard case .cells(let slot, let cells, _)? = LogLine.parse("QMI: Svc=0x03(NAS) Ind Sim=2 Bin=[\(text)]") else { XCTFail(text); continue }
+            XCTAssertEqual(slot, 2)
+            XCTAssertEqual(cells.map(\.bandName), ["n3"], text)
+        }
+        // Cut off in the field after the cell.
+        let long = Demo.qmi(message: 0x5556, [(0xe4, Demo.nrCell(mcc: 0, mnc: 0, band: 3, tac: 0, cell: 0, channel: 372_000, pci: 5, mhz: 20)),
+                                              (0xf0, [UInt8](repeating: 7, count: 300))])
+        for text in [long.base64EncodedString(), long.map { String(format: "%02x", $0) }.joined()] {
+            let line = "QMI: Bin=[" + text.prefix(201)
+            guard case .cells(_, let cells, _)? = LogLine.parse(line) else { XCTFail(line); continue }
+            XCTAssertEqual(cells.map(\.bandName), ["n3"])
+        }
+        XCTAssertEqual(LogLine.outline("QMI: Bin=[zz 12~]"), "Paket unlesbar: beginnt „zz “, kurz, Zeichen 0-9 g-z „ “ „~“")
+    }
+
+    func testReceptionInPlainText() {
+        func ask(_ id: Int, _ sim: Int) -> String { "Client [x (12)] (cid=7, rid=\(id)) invoking getSignalStrengthMeasurementsAsync:<ServiceDescriptor domain=1, instance=\(sim)>" }
+        func answer(_ id: Int, _ rsrp: Int, _ snr: String) -> String { "Sending reply for request (cid=7, rid=\(id)): getSignalStrengthMeasurementsAsync: result=<CTSignalStrengthMeasurements 0x1, rsrp=\(rsrp), snr=\(snr)>, error=(null)" }
+        var reader = SignalReader()
+        XCTAssertNil(reader.read(ask(1, 1)))
+        XCTAssertNil(reader.read(ask(2, 2)))
+        XCTAssertEqual(reader.read(answer(2, -110, "-20")), .signal(slot: 2, Signal(system: .init(rsrp: -110))))
+        XCTAssertEqual(reader.read(answer(1, -90, "12.5")), .signal(slot: 1, Signal(system: .init(rsrp: -90, sinr: 12.5))))
+        XCTAssertNil(reader.read(answer(3, -90, "1")), "nobody knows which SIM")
+        XCTAssertEqual(LogLine.outline(ask(1, 2)), "Messung angefragt: domain=1 instance=2")
+        XCTAssertEqual(LogLine.outline(answer(1, -90, "12.5")), "Messung: rsrp da, snr mit Komma 0 bis 30")
+
+        // Packets know more, the text fills the gap.
+        var s = RadioState()
+        let cell = Cell(technology: .lte, role: .serving, mcc: 262, mnc: 2, cellID: 300, band: 1, channel: 100)
+        s.apply(.cells(slot: 1, [cell], complete: false), at: Date())
+        s.apply(.signal(slot: 1, Signal(system: .init(rsrp: -90))), at: Date())
+        XCTAssertEqual(s.values?.rsrp, -90)
+        s.apply(.signal(slot: 1, Signal(lte: .init(rsrp: -85))), at: Date())
+        s.apply(.signal(slot: 1, Signal(system: .init(rsrp: -91))), at: Date())
+        XCTAssertEqual(s.values?.rsrp, -85)
+    }
+
+    func testDetectedCellIsANeighbour() {
+        let line = "x <SubscriptionContext id=one> info:<CellInfo info=( { band = 1; cellID = 300; mcc = 262; mnc = 2; rat = LTE; type = serving; uarfcn = 100; }, { cellID = 44; lac = 5; mcc = 262; mnc = 2; rat = GSM; type = detected; }, )>"
+        guard case .cells(_, let cells, _)? = LogLine.parse(line) else { return XCTFail() }
+        XCTAssertEqual(cells.map(\.role), [.serving, .neighbor])
+    }
 }

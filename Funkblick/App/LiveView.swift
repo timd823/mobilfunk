@@ -303,7 +303,7 @@ private struct NeighborsCard: View {
                     ForEach(Array(cells.sorted { ($0.rsrp ?? -999) > ($1.rsrp ?? -999) }.enumerated()), id: \.offset) { _, cell in
                         GridRow {
                             Text("\(cell.technology.rawValue) \(cell.bandName ?? "")")
-                            Text(Style.number(cell.downlinkMHz, "MHz", digits: 1))
+                            Text(cell.downlinkMHz == nil ? cell.cellID.map { "Zelle \($0)" } ?? "–" : Style.number(cell.downlinkMHz, "MHz", digits: 1))
                             Text(cell.physicalID.map(String.init) ?? "–")
                             Text(Style.number(cell.rsrp, "dBm"))
                         }

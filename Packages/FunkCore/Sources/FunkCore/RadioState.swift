@@ -57,7 +57,13 @@ public struct RadioState: Equatable, Sendable {
             if !complete { fromPacket = true }
             active = (main.map { [$0] } ?? []) + (packetNR.isEmpty ? textNR : packetNR)
         case .signal(_, let new):
-            signal = new
+            if new == Signal(system: new.system) {
+                signal.system = new.system
+            } else {
+                let system = new.system ?? signal.system
+                signal = new
+                signal.system = system
+            }
             updated = time
         case .hidden, .other:
             break
@@ -80,7 +86,7 @@ public struct RadioState: Equatable, Sendable {
     /// Reception of the serving cell.
     public var values: Signal.Values? {
         guard let serving else { return nil }
-        if let values = signal.values(for: serving.technology) { return values }
+        if let values = signal.values(for: serving.technology) ?? signal.system { return values }
         return serving.rsrp.map { .init(rsrp: $0, rsrq: serving.rsrq) }
     }
 

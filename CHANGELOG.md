@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.1.2
+
+- Empfang in dBm und SINR auch aus den Messungen, die iOS für seine eigenen Dienste macht
+- Modem-Pakete werden auch in anderen Schreibweisen des Live-Protokolls erkannt
+- „Entdeckte“ Zellen stehen jetzt bei den Nachbarzellen
+
 ## 0.1.1
 
 - 5G NSA wird auch erkannt, wenn nur ein Teil der Meldungen die 5G-Zelle nennt

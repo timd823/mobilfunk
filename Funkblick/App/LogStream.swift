@@ -15,6 +15,7 @@ final class LogStream: @unchecked Sendable {
     private let lock = NSLock()
     private var stopped = false
     private var announced = false
+    private var reader = SignalReader()
 
     init(onUpdate: @escaping @Sendable (Update) -> Void) { self.onUpdate = onUpdate }
 
@@ -131,7 +132,7 @@ final class LogStream: @unchecked Sendable {
         }
         if kind == RS_LOG_LINE, let text {
             let message = String(cString: text)
-            send(.event(LogLine.parse(message), outline: LogLine.outline(message)))
+            send(.event(reader.read(message), outline: LogLine.outline(message)))
         }
         return !isStopped
     }
