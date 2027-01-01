@@ -28,7 +28,7 @@ enum Style {
 
     static func number(_ value: Double?, _ unit: String, digits: Int = 0) -> String {
         guard let value else { return "–" }
-        let text = value.formatted(.number.precision(.fractionLength(0...digits)).locale(locale))
+        let text = value.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(locale))
             .replacingOccurrences(of: "-", with: "−")
         return unit.isEmpty ? text : "\(text)\u{00A0}\(unit)"
     }

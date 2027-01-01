@@ -60,7 +60,7 @@ final class LogStream: @unchecked Sendable {
         while !isStopped {
             for line in Demo.lines(step: step) { line.withCString { _ = take(RS_LOG_LINE, $0) } }
             step += 1
-            wait(1.5)
+            wait(2.5)
         }
     }
     #else

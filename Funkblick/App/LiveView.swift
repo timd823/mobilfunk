@@ -228,10 +228,11 @@ private struct HistoryCard: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 3)) {
+            AxisMarks(preset: .aligned, values: .automatic(desiredCount: 3)) {
                 AxisValueLabel(format: .dateTime.hour().minute().second().locale(Style.locale))
             }
         }
+        .chartXScale(range: .plotDimension(endPadding: 24))
         .chartXSelection(value: $selected)
         .frame(height: 170)
         .accessibilityIdentifier("history")

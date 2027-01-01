@@ -11,8 +11,7 @@ final class FunkblickUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
     }
 
-    private func launch(dark: Bool = false) {
-        XCUIDevice.shared.appearance = dark ? .dark : .light
+    private func launch() {
         app.launch()
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if alert.waitForExistence(timeout: 4) {
@@ -53,7 +52,6 @@ final class FunkblickUITests: XCTestCase {
         expect("Kanalbreite", "90")
         expect("Telekom")
         expect("Stärke (RSRP)", "dBm")
-        sleep(6)
         picture("01-live")
         // ... and changes to LTE 900 after a while.
         expect("Band", "B8", "900 MHz", within: 60)
@@ -62,7 +60,7 @@ final class FunkblickUITests: XCTestCase {
         app.swipeUp()
         expect("Sendemast", "102033 / 2")
         expect("Nachbarzellen")
-        expect("806,0")
+        expect("806\u{00A0}MHz")
         picture("03-live-unten")
         app.swipeDown()
         expect("5G SA", within: 60)
@@ -89,7 +87,7 @@ final class FunkblickUITests: XCTestCase {
         // Three drives of 40 minutes, the oldest one five days ago.
         expect("Aufgezeichnet", "2\u{00A0}Std.")
         app.buttons["Als Tabelle teilen"].tap()
-        sleep(4)
+        sleep(10)
         picture("07-teilen")
     }
 
@@ -130,8 +128,10 @@ final class FunkblickUITests: XCTestCase {
         picture("12-statistik-leer")
     }
 
+    /// scripts/test-simulator.sh switches the simulator to dark before this one.
     func test5Dark() {
-        launch(dark: true)
+        XCTAssertEqual(XCUIDevice.shared.appearance, .dark)
+        launch()
         expect("Band", "B3", "1800 MHz")
         sleep(8)
         picture("13-live-dunkel")
@@ -141,6 +141,5 @@ final class FunkblickUITests: XCTestCase {
         open("Karte")
         sleep(6)
         picture("15-karte-dunkel")
-        XCUIDevice.shared.appearance = .light
     }
 }

@@ -22,15 +22,19 @@ struct ConnectionView: View {
                 setup
                 profileHelp
                 options
-                Section("Erweitert") {
+                Section {
                     LabeledContent("Adresse") {
                         TextField(Settings.standardIP, text: $deviceIP).multilineTextAlignment(.trailing).keyboardType(.numbersAndPunctuation)
                     }
-                    LabeledContent("Port (0 = automatisch)") {
+                    LabeledContent("Port") {
                         TextField("0", value: $port, format: .number.grouping(.never)).multilineTextAlignment(.trailing).keyboardType(.numberPad)
                     }
                     NavigationLink("Diagnose") { DiagnosisView() }
                     NavigationLink("Über Funkblick") { AboutView() }
+                } header: {
+                    Text("Erweitert")
+                } footer: {
+                    Text("Port 0 bedeutet automatisch.")
                 }
                 Section {
                     Button("Alle Aufzeichnungen löschen", role: .destructive) { asksDelete = true }

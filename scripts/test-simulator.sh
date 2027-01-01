@@ -21,19 +21,24 @@ xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged 
 xcrun simctl install "$DEVICE" build/sim/Build/Products/Debug-iphonesimulator/Funkblick.app
 xcrun simctl privacy "$DEVICE" grant location-always com.funkblick.app
 xcrun simctl location "$DEVICE" set 52.5219,13.4132
-rm -rf build/test.xcresult build/anhaenge
-RESULT=0
-xcodebuild "${SETTINGS[@]}" -resultBundlePath build/test.xcresult test-without-building 2>&1 | tee build/test.log \
-  | grep -E "Test Case.*(passed|failed)|error:|Executed|TEST" || RESULT=$?
-grep -q "TEST EXECUTE SUCCEEDED" build/test.log || RESULT=1
+rm -rf build/*.xcresult build/anhaenge-* build/bilder
 mkdir -p build/bilder
-xcrun xcresulttool export attachments --path build/test.xcresult --output-path build/anhaenge
-python3 - <<'P'
-import json, re, shutil
-for test in json.load(open("build/anhaenge/manifest.json")):
+RESULT=0
+run() { # name, appearance, which tests
+  xcrun simctl ui "$DEVICE" appearance "$2"
+  xcodebuild "${SETTINGS[@]}" -resultBundlePath "build/$1.xcresult" "$3" test-without-building > "build/$1.log" 2>&1 || RESULT=1
+  grep -E "Test Case.*(passed|failed)|error:|TEST" "build/$1.log" || true
+  xcrun xcresulttool export attachments --path "build/$1.xcresult" --output-path "build/anhaenge-$1"
+  python3 - "build/anhaenge-$1" <<'P'
+import json, re, shutil, sys
+for test in json.load(open(sys.argv[1] + "/manifest.json")):
     for a in test["attachments"]:
         name = re.sub(r"_\d+_[0-9A-F-]{36}", "", a["suggestedHumanReadableName"])
-        shutil.copy("build/anhaenge/" + a["exportedFileName"], "build/bilder/" + name)
+        if re.match(r"\d\d-", name) or name.endswith(".png"):
+            shutil.copy(sys.argv[1] + "/" + a["exportedFileName"], "build/bilder/" + name)
 P
+}
+run hell light -skip-testing:FunkblickUITests/FunkblickUITests/test5Dark
+run dunkel dark -only-testing:FunkblickUITests/FunkblickUITests/test5Dark
 ls build/bilder
 exit $RESULT
