@@ -1,0 +1,81 @@
+name: Funkblick
+options:
+  bundleIdPrefix: com.funkblick
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    # Shown in the app and in the release title. Every version has a section in CHANGELOG.md.
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: NO
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+    "ARCHS[sdk=iphoneos*]": arm64
+packages:
+  FunkCore:
+    path: Packages/FunkCore
+targets:
+  Funkblick:
+    type: application
+    platform: iOS
+    sources:
+      - path: Funkblick
+    dependencies:
+      - package: FunkCore
+      - target: FunkblickWidget
+    settings:
+      base:
+        PRODUCT_NAME: Funkblick
+        PRODUCT_BUNDLE_IDENTIFIER: com.funkblick.app
+        INFOPLIST_FILE: Funkblick/Resources/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: Funkblick/Bridge/Funkblick-Bridging-Header.h
+        # The simulator gets stand-ins instead, see RSBridgeSimulator.h.
+        "HEADER_SEARCH_PATHS[sdk=iphoneos*]": $(PROJECT_DIR)/Vendor/idevice/include
+        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": $(PROJECT_DIR)/Vendor/idevice/lib
+        "OTHER_LDFLAGS[sdk=iphoneos*]": "-lidevice_ffi"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        DEAD_CODE_STRIPPING: YES
+        SUPPORTS_MACCATALYST: NO
+        GCC_C_LANGUAGE_STANDARD: gnu11
+  # Live Activity with the pairing code. The app also works when a signing tool strips it.
+  FunkblickWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: FunkblickWidget
+      - path: Funkblick/Shared
+    dependencies:
+      - sdk: SwiftUI.framework
+      - sdk: WidgetKit.framework
+    settings:
+      base:
+        PRODUCT_NAME: FunkblickWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.funkblick.app.widget
+        INFOPLIST_FILE: FunkblickWidget/Info.plist
+        SKIP_INSTALL: YES
+  FunkblickUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: FunkblickUITests
+    dependencies:
+      - target: Funkblick
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.funkblick.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Funkblick:
+    build:
+      targets:
+        Funkblick: all
+        FunkblickUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - FunkblickUITests

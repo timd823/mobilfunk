@@ -1,0 +1,146 @@
+import XCTest
+
+/// Uses the app in the simulator like a person. The simulator has no modem: made-up log lines
+/// (Demo.swift) go through the same code as the real ones.
+final class FunkblickUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
+    }
+
+    private func launch(dark: Bool = false) {
+        XCUIDevice.shared.appearance = dark ? .dark : .light
+        app.launch()
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if alert.waitForExistence(timeout: 4) {
+            let allow = alert.buttons.matching(NSPredicate(format: "label CONTAINS 'Using' OR label CONTAINS 'Verwend' OR label CONTAINS 'Nutzung'"))
+            (allow.count > 0 ? allow.firstMatch : alert.buttons.element(boundBy: 1)).tap()
+        }
+    }
+
+    private func element(_ parts: String...) -> XCUIElement {
+        let format = parts.map { _ in "label CONTAINS %@" }.joined(separator: " AND ")
+        return app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: parts)).firstMatch
+    }
+
+    private func expect(_ parts: String..., within seconds: TimeInterval = 15, line: UInt = #line) {
+        let format = parts.map { _ in "label CONTAINS %@" }.joined(separator: " AND ")
+        let found = app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: parts)).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: seconds), "\(parts) fehlt", line: line)
+    }
+
+    private func picture(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private func open(_ tab: String) { app.tabBars.buttons[tab].tap() }
+
+    func test1Live() {
+        launch()
+        expect("Simulator: Alle Werte sind erfunden")
+        XCTAssertTrue(app.staticTexts["mode"].waitForExistence(timeout: 15))
+        // The demo drive starts with LTE 1800 plus 5G 3500 ...
+        expect("Band", "B3", "1800 MHz")
+        XCTAssertEqual(app.staticTexts["mode"].label, "5G NSA")
+        expect("Dazu 5G")
+        expect("Band", "n78", "3500 MHz")
+        expect("Kanalbreite", "90")
+        expect("Telekom")
+        expect("Stärke (RSRP)", "dBm")
+        sleep(6)
+        picture("01-live")
+        // ... and changes to LTE 900 after a while.
+        expect("Band", "B8", "900 MHz", within: 60)
+        XCTAssertEqual(app.staticTexts["mode"].label, "LTE")
+        picture("02-live-lte")
+        app.swipeUp()
+        expect("Sendemast", "102033 / 2")
+        expect("Nachbarzellen")
+        expect("806,0")
+        picture("03-live-unten")
+        app.swipeDown()
+        expect("5G SA", within: 60)
+    }
+
+    func test2Statistics() {
+        launch()
+        open("Statistik")
+        expect("Aufgezeichnet", "Std.")
+        expect("B3 · LTE 1800 MHz", "%")
+        picture("04-statistik")
+        app.swipeUp()
+        expect("n78 · 5G 3500 MHz", "%")
+        expect("Verbindungsart")
+        picture("05-statistik-unten")
+        app.swipeUp()
+        app.swipeUp()
+        expect("Mast 102015/3")
+        picture("06-statistik-zellen")
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+        app.buttons["Alles"].tap()
+        // Three drives of 40 minutes, the oldest one five days ago.
+        expect("Aufgezeichnet", "2\u{00A0}Std.")
+        app.buttons["Als Tabelle teilen"].tap()
+        sleep(4)
+        picture("07-teilen")
+    }
+
+    func test3Map() {
+        launch()
+        open("Karte")
+        expect("Sehr schwach")
+        let spots = app.buttons.matching(NSPredicate(format: "label MATCHES '[Bn][0-9]+, .*'"))
+        XCTAssertTrue(spots.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertGreaterThan(spots.count, 20)
+        sleep(6)
+        picture("08-karte")
+        let middle = spots.element(boundBy: spots.count / 2)
+        middle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        expect("Zeit hier")
+        picture("09-karte-punkt")
+    }
+
+    func test4Connection() {
+        launch()
+        open("Verbindung")
+        expect("Liest das Modem-Protokoll")
+        picture("10-verbindung")
+        app.buttons["Aufzeichnung beenden"].tap()
+        expect("Aufzeichnung ist aus")
+        app.swipeUp()
+        expect("Profil bei Apple öffnen")
+        picture("11-verbindung-unten")
+        app.swipeUp()
+        app.swipeUp()
+        element("Diagnose").tap()
+        expect("Zellen und Empfang")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Alle Aufzeichnungen löschen"].tap()
+        app.buttons["Löschen"].firstMatch.tap()
+        open("Statistik")
+        expect("Noch keine Daten")
+        picture("12-statistik-leer")
+    }
+
+    func test5Dark() {
+        launch(dark: true)
+        expect("Band", "B3", "1800 MHz")
+        sleep(8)
+        picture("13-live-dunkel")
+        open("Statistik")
+        expect("B3 · LTE 1800 MHz")
+        picture("14-statistik-dunkel")
+        open("Karte")
+        sleep(6)
+        picture("15-karte-dunkel")
+        XCUIDevice.shared.appearance = .light
+    }
+}

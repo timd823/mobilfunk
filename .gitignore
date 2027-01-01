@@ -1,0 +1,10 @@
+.DS_Store
+/.build-idevice/
+/Vendor/
+/build/
+/*.xcodeproj/
+/Payload/
+*.ipa
+.build/
+.swiftpm/
+xcuserdata/

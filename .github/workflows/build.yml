@@ -1,0 +1,117 @@
+name: Build
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Kern testen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD/Packages/FunkCore":/pkg -w /pkg swift:6.1 swift test --build-path /tmp/build
+
+  bridge:
+    name: Verbindung testen (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .build-idevice/target
+          key: idevice-native-${{ hashFiles('scripts/*.sh', 'native/*.rs') }}
+          restore-keys: idevice-native-
+      - run: ./scripts/test-bridge-linux.sh
+
+  simulator:
+    name: Im iPhone-Simulator testen
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/project
+      - run: ./scripts/test-simulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Simulator-Bilder
+          path: |
+            build/bilder
+            build/*.log
+
+  ipa:
+    name: IPA ohne Signatur
+    # The Intel image is usually free at once, the Apple silicon ones queue for long.
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/project
+      - uses: actions/cache@v4
+        id: idevice
+        with:
+          path: Vendor/idevice
+          key: idevice-ios-${{ hashFiles('scripts/build-idevice.sh', 'native/*.rs') }}
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.idevice.outputs.cache-hit != 'true'
+        with:
+          targets: aarch64-apple-ios
+      - name: Bibliothek für die Verbindung bauen
+        if: steps.idevice.outputs.cache-hit != 'true'
+        run: ./scripts/build-idevice.sh aarch64-apple-ios
+      - name: App bauen
+        run: |
+          xcodebuild -project Funkblick.xcodeproj -scheme Funkblick -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build > xcodebuild.log 2>&1 || { grep -E "error:|BUILD" xcodebuild.log | sort -u | head -60; exit 1; }
+          APP=build/Build/Products/Release-iphoneos/Funkblick.app
+          test -f "$APP/PlugIns/FunkblickWidget.appex/FunkblickWidget"
+          lipo -archs "$APP/Funkblick"
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Funkblick.ipa Payload
+          ls -lh Funkblick.ipa
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Funkblick-IPA
+          path: Funkblick.ipa
+
+  release:
+    name: Beta veröffentlichen
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [core, bridge, simulator, ipa]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Funkblick-IPA
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"$/\1/p' project.yml)
+          awk -v h="## $VERSION" '$0 == h {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "CHANGELOG.md hat keinen Abschnitt $VERSION"; exit 1; }
+          gh release delete beta --yes --cleanup-tag 2>/dev/null || true
+          gh release create beta Funkblick.ipa --prerelease --title "Funkblick $VERSION (Beta)" --notes-file notes.md --target "$GITHUB_SHA"
