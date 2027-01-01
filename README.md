@@ -17,6 +17,8 @@ iPhones mit Modems von Intel oder Apple (C1) melden die Stärke nur in Prozent v
 
 iOS schreibt die Meldungen des Modems in sein Systemprotokoll. Funkblick verbindet sich über [LocalDevVPN](https://apps.apple.com/app/localdevvpn/id6755608044) mit dem eigenen iPhone, genau wie RouteSim, und liest dieses Protokoll live mit. Ein Computer ist nicht nötig.
 
+Ohne WLAN müssen die mobilen Daten zum Verbinden kurz aus sein, danach können sie wieder an. Funkblick sagt, wann.
+
 Voraussetzungen:
 
 1. iOS 27 oder neuer (für das Koppeln ohne Computer) und eingeschalteter Entwicklermodus

@@ -62,6 +62,9 @@ struct LiveView: View {
                     Button("Starten") { model.startRecording() }.buttonStyle(.borderedProminent)
                 }
             case .connecting: waiting("Verbinde mit dem iPhone…")
+            case .failed where model.network.kind == .cellular:
+                hint("Keine Verbindung", "Ohne WLAN musst du die mobilen Daten zum Verbinden kurz ausschalten. Danach können sie wieder an.",
+                     icon: "antenna.radiowaves.left.and.right.slash", button: "Jetzt verbinden", action: model.openGuide)
             case .failed(let message): hint("Keine Verbindung", message, icon: "exclamationmark.triangle", button: "Verbindung prüfen")
             case .reading:
                 if monitor.states.isEmpty { waiting("Warte auf die erste Meldung des Modems. Den Flugmodus kurz ein- und auszuschalten hilft.") }
@@ -78,11 +81,11 @@ struct LiveView: View {
         }
     }
 
-    private func hint(_ title: String, _ text: String, icon: String, button: String) -> some View {
+    private func hint(_ title: String, _ text: String, icon: String, button: String, action: (() -> Void)? = nil) -> some View {
         Card {
             Label(title, systemImage: icon).font(.headline)
             Text(text).font(.subheadline).foregroundStyle(.secondary)
-            Button(button, action: showConnection).buttonStyle(.borderedProminent)
+            Button(button, action: action ?? showConnection).buttonStyle(.borderedProminent)
         }
     }
 }

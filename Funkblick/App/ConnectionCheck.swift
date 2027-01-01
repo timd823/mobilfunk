@@ -83,7 +83,7 @@ final class ConnectionCheck: ObservableObject {
         guard let working else {
             advice = network.kind == .wifi
                 ? "Der iPhone-Dienst antwortet nicht. Ist der Entwicklermodus an? Sonst iPhone neu starten."
-                : "Der iPhone-Dienst antwortet ohne WLAN nicht. Kurz WLAN einschalten, die Aufzeichnung starten und erst danach WLAN wieder ausschalten."
+                : "Der iPhone-Dienst antwortet ohne WLAN nicht. Mobile Daten kurz ausschalten und noch einmal testen. Sobald die Verbindung klappt, können sie wieder an."
             return
         }
         if manual > 0, manual != working {

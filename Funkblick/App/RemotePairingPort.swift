@@ -16,6 +16,8 @@ final class RemotePairingPort: @unchecked Sendable {
     private static var distrustRemembered = false
     private static var searching = false
     private static var nextSearch = Date.distantPast
+    /// The network changed during the search, so finding nothing means nothing.
+    private static var outdated = false
 
     /// Description of the last choice, for the log ("49153 (Bonjour)").
     static var lastDescription: String { locked { lastSource } }
@@ -79,6 +81,7 @@ final class RemotePairingPort: @unchecked Sendable {
             cached = nil
             distrustRemembered = false
             nextSearch = .distantPast
+            outdated = searching
         }
     }
 
@@ -113,7 +116,8 @@ final class RemotePairingPort: @unchecked Sendable {
                 locked {
                     searching = false
                     // Without a result there is no point in trying again right away.
-                    nextSearch = Date().addingTimeInterval(60)
+                    nextSearch = outdated ? .distantPast : Date().addingTimeInterval(60)
+                    outdated = false
                     if port != 0 { cached = port }
                     cacheLock.broadcast()
                 }

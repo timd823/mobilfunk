@@ -58,6 +58,7 @@ final class LogStream: @unchecked Sendable {
     private func run(ip: String, manual: UInt16, pairing: Data) {
         send(.connecting)
         wait(0.5)
+        while !DemoMobileData.answers, !isStopped { wait(0.5) }
         // The tests can stay in one scene of the drive.
         let scene = UserDefaults.standard.object(forKey: "demoScene") == nil ? nil : UserDefaults.standard.integer(forKey: "demoScene")
         var step = 0

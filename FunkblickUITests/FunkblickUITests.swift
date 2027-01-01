@@ -174,6 +174,21 @@ final class FunkblickUITests: XCTestCase {
         picture("17-alle-aenderungen")
     }
 
+    /// Without Wi-Fi: mobile data goes off after 20 seconds and on again after 40, see DemoMobileData.
+    func test4MobileData() {
+        launch(scene: 0, more: ["-demoMobileData", "YES"])
+        expect("Mobile Daten kurz ausschalten")
+        XCTAssertTrue(app.buttons["Später"].isHittable)
+        picture("18-mobile-daten-aus")
+        expect("Lass die mobilen Daten noch aus", within: 20)
+        picture("19-mobile-daten-verbinde")
+        expect("Mobile Daten wieder einschalten", within: 15)
+        picture("20-mobile-daten-an")
+        let message = element("Mobile Daten wieder einschalten")
+        wait(for: [expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: message)], timeout: 25)
+        expect("Empfang:")
+    }
+
     /// scripts/test-simulator.sh switches the simulator to dark before this one.
     func test5Dark() {
         XCTAssertEqual(XCUIDevice.shared.appearance, .dark)

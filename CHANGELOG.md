@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.1.4
+
+- Verbinden geht jetzt auch ohne WLAN: Funkblick sagt dir, wann du die mobilen Daten kurz aus- und wieder einschalten sollst
+
 ## 0.1.3
 
 - Nach jedem Update zeigt Funkblick einmal, was neu ist

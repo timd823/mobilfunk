@@ -1,6 +1,18 @@
 import Foundation
 import Network
 
+#if targetEnvironment(simulator)
+/// For the tests: an iPhone on the road whose owner turns mobile data off and on again.
+enum DemoMobileData {
+    static let isOn = UserDefaults.standard.bool(forKey: "demoMobileData")
+    private static let begin = Date()
+    private static var seconds: TimeInterval { Date().timeIntervalSince(begin) }
+    static var isOff: Bool { isOn && (20..<40).contains(seconds) }
+    /// The service answers from here on.
+    static var answers: Bool { !isOn || seconds > 27 }
+}
+#endif
+
 /// Knows whether the iPhone is online over Wi-Fi or mobile data (LocalDevVPN itself does not count).
 @MainActor
 final class NetworkWatch: ObservableObject {
@@ -27,6 +39,15 @@ final class NetworkWatch: ObservableObject {
     private let monitor = NWPathMonitor()
 
     init() {
+        #if targetEnvironment(simulator)
+        if DemoMobileData.isOn {
+            let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update(DemoMobileData.isOff ? .offline : .cellular, denied: false) }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            return
+        }
+        #endif
         monitor.pathUpdateHandler = { [weak self] path in
             let kind: Kind
             if path.status != .satisfied {
