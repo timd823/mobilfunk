@@ -39,6 +39,8 @@ jobs:
 
   simulator:
     name: Im iPhone-Simulator testen
+    # Left out only for a push whose last commit message says so.
+    if: ${{ !contains(github.event.head_commit.message, '[ohne Simulator]') }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -98,7 +100,10 @@ jobs:
   release:
     name: Beta veröffentlichen
     # The newest build that passed all tests, from any branch this workflow runs on.
-    if: github.event_name == 'push'
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && needs.core.result == 'success'
+      && needs.bridge.result == 'success' && needs.ipa.result == 'success'
+      && (needs.simulator.result == 'success' || needs.simulator.result == 'skipped') }}
     needs: [core, bridge, simulator, ipa]
     runs-on: ubuntu-latest
     permissions:
