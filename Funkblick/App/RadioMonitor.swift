@@ -138,6 +138,8 @@ final class RadioMonitor: ObservableObject {
 
     /// Starts and waits for the connection. Returns what went wrong, or a friendly line (nil if `quiet`).
     func connectAfterPairing(quiet: Bool = false) async -> String? {
+        // An earlier failure says nothing about now.
+        if quiet, case .failed = status { restart() }
         if !quiet { stop() }
         start()
         let end = Date().addingTimeInterval(60)
