@@ -150,4 +150,22 @@ final class ModemTests: XCTestCase {
         XCTAssertNil(Spectrum.nrBandwidthMHz(106, subcarrier: nil))
         XCTAssertNil(Spectrum.nrBandwidthMHz(25, subcarrier: 0))
     }
+
+    func testLongerEntriesOfANewerSystem() {
+        let nr = Demo.nrCell(mcc: 0, mnc: 0, band: 3, tac: 0, cell: 0, channel: 372_000, pci: 5, mhz: 20) + [9, 9, 9]
+        let cells = ModemPacket(Demo.qmi(message: 0x5556, [(0xe4, nr)]))?.cells
+        XCTAssertEqual(cells?.map(\.bandName), ["n3"])
+        XCTAssertEqual(cells?.first?.bandwidthMHz, 20)
+    }
+
+    func testOutlineTellsNothingPersonal() {
+        let lines = Demo.lines(step: 0)
+        XCTAssertEqual(LogLine.outline(lines[0]), "QMI 03/5556 d3:51 e4:57")
+        let text = LogLine.outline(lines[1])
+        XCTAssertTrue(text.contains("rat=LTE") && text.contains("rsrp=-97") && text.contains("cellid"), text)
+        for secret in ["26115843", "45711", "262", "1300", "6300"] { XCTAssertFalse(text.contains(secret), secret) }
+        XCTAssertEqual(LogLine.outline("QMI: Bin=[<private>]"), "Paket verborgen")
+        XCTAssertEqual(LogLine.outline("phone=+4915100000 a=\"Tim 1\" id=AB12-C rsrp=-97 big=-12345 SignalStrength x"),
+                       "Zeile: phone=# a=\"…\" id=# rsrp=-97 big=# SignalStrength x")
+    }
 }

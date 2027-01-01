@@ -87,6 +87,52 @@ final class StatisticsTests: XCTestCase {
         XCTAssertEqual(copy, samples)
     }
 
+    private let anchor = Cell(technology: .lte, role: .serving, mcc: 262, mnc: 2, area: 1, cellID: 300, band: 1, channel: 100)
+    private let extra = Cell(technology: .nr, role: .secondary, physicalID: 5, band: 3, channel: 372_000)
+
+    func test5GFromOnlyOneSource() {
+        // The text knows the 5G cell, the packets do not. In both orders.
+        for textFirst in [true, false] {
+            var s = RadioState()
+            if textFirst { s.apply(.cells(slot: 1, [anchor, extra], complete: true), at: begin) }
+            s.apply(.cells(slot: 1, [anchor], complete: false), at: begin)
+            if !textFirst { s.apply(.cells(slot: 1, [anchor, extra], complete: true), at: begin) }
+            XCTAssertEqual(s.mode, .nsa)
+            XCTAssertEqual(s.secondary?.bandName, "n3")
+            s.apply(.cells(slot: 1, [anchor], complete: true), at: begin)
+            XCTAssertEqual(s.mode, .lte)
+        }
+        // Packets that saw it start also see it end.
+        var s = RadioState()
+        s.apply(.cells(slot: 1, [anchor, extra], complete: false), at: begin)
+        s.apply(.cells(slot: 1, [anchor, extra], complete: true), at: begin)
+        s.apply(.cells(slot: 1, [anchor], complete: false), at: begin)
+        XCTAssertEqual(s.mode, .lte)
+    }
+
+    func test5GInMessagesOfItsOwn() {
+        var s = RadioState()
+        s.apply(.cells(slot: 1, [anchor], complete: false), at: begin)
+        s.apply(.cells(slot: 1, [extra], complete: false), at: begin)
+        XCTAssertEqual(s.serving, anchor)
+        XCTAssertEqual(s.secondary, extra)
+        s.apply(.cells(slot: 1, [anchor], complete: false), at: begin.addingTimeInterval(5))
+        XCTAssertEqual(s.mode, .nsa)
+        s.apply(.cells(slot: 1, [anchor], complete: false), at: begin.addingTimeInterval(90))
+        XCTAssertEqual(s.mode, .lte)
+        s.apply(.cells(slot: 1, [], complete: false), at: begin.addingTimeInterval(91))
+        XCTAssertEqual(s.mode, .none)
+        XCTAssertTrue(s.active.isEmpty)
+    }
+
+    func testSystemKnows5G() {
+        var s = RadioState()
+        s.systemSaysNSA = true
+        XCTAssertEqual(s.mode, .none)
+        s.apply(.cells(slot: 1, [anchor], complete: false), at: begin)
+        XCTAssertEqual(s.mode, .nsa)
+    }
+
     func testMapJoinsPlaces() throws {
         let samples = Demo.history(end: begin)
         let drive = samples.map(\.duration).reduce(0, +)

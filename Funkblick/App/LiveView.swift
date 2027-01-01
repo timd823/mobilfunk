@@ -25,7 +25,15 @@ struct LiveView: View {
                     }
                     if let state = monitor.states[slot] {
                         NowCard(state: state)
-                        if let cell = state.secondary { SecondaryCard(cell: cell, values: state.signal.nr) }
+                        if let cell = state.secondary {
+                            SecondaryCard(cell: cell, values: state.signal.nr)
+                        } else if state.mode == .nsa {
+                            Card(title: "Dazu 5G") {
+                                if let values = state.signal.nr { SignalFacts(values: values) }
+                                Text("iOS zeigt 5G an, aber das Modem hat das Band noch nicht gemeldet.")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
                         HistoryCard(points: monitor.history[slot] ?? [])
                         if let cell = state.serving { CellCard(cell: cell, signal: state.signal) }
                         NeighborsCard(cells: state.neighbors)
@@ -185,9 +193,9 @@ private struct HistoryCard: View {
 
     var body: some View {
         let entries = entries
-        Card(title: usesShare ? "Empfang in Prozent" : "Empfang (RSRP in dBm)") {
+        Card(title: entries.isEmpty ? "Empfang" : usesShare ? "Empfang in Prozent" : "Empfang (RSRP in dBm)") {
             if entries.count < 2 {
-                Text("Der Verlauf erscheint nach ein paar Sekunden.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Das Modem hat noch keinen Empfangswert gemeldet.").font(.subheadline).foregroundStyle(.secondary)
             } else {
                 chart(entries)
                 Text("Nur die Hauptzelle, höchstens die letzten 15 Minuten. Antippen zeigt einen Wert.").font(.caption).foregroundStyle(.secondary)

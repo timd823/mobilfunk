@@ -27,7 +27,7 @@ Die App führt durch alle Schritte (Tab „Verbindung“).
 
 ## Stand
 
-Kern, Oberfläche und Bau werden bei jedem Push geprüft, die Oberfläche im iPhone-Simulator von Xcode. Der Simulator hat kein Modem, dort laufen nachgebaute Meldungen durch denselben Code. **Auf einem echten iPhone ist das Live-Mitlesen noch nicht erprobt.** Fehlt dort etwas, hilft „Verbindung › Diagnose“ (enthält weder Orte noch Funkzellen oder Telefonnummern).
+Kern, Oberfläche und Bau werden bei jedem Push geprüft, die Oberfläche im iPhone-Simulator von Xcode. Der Simulator hat kein Modem, dort laufen nachgebaute Meldungen durch denselben Code. Auf einem echten iPhone klappt das Live-Mitlesen von Band, Frequenz und Funkzelle. Je nach Modell fehlen noch das 5G-Band bei 5G NSA oder die Signalwerte. Fehlt etwas, hilft „Verbindung › Diagnose“ (enthält weder Orte noch Funkzellen oder Telefonnummern).
 
 ## Datenschutz
 

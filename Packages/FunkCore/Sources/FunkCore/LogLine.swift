@@ -34,13 +34,62 @@ public enum LogLine {
         return .other(packet.name)
     }
 
+    // MARK: Diagnosis
+
+    /// What a line looks like, without anything that tells a person or a place: to find out why a
+    /// value is missing on an iPhone that is not at hand.
+    public static func outline(_ message: String) -> String {
+        if let start = message.range(of: "Bin=[") {
+            let text = message[start.upperBound...].prefix { $0 != "]" }
+            if text == "<private>" { return "Paket verborgen" }
+            guard let data = Data(base64Encoded: String(text)) else { return "Paket unlesbar" }
+            return ModemPacket(data)?.outline ?? "Paket unbekannt, \(data.count) Bytes, beginnt mit \(data.prefix(4).map { String(format: "%02x", $0) }.joined())"
+        }
+        if message.contains("CellInfo"), let start = message.range(of: "info=(") {
+            let open = ["rat", "type", "neighbortype", "cellradioaccesstechnology", "celltype", "rsrp", "rsrq", "deploymenttype", "scs"]
+            let cells = blocks(String(message[start.upperBound...])).map { values in
+                values.keys.sorted().map { open.contains($0) ? "\($0)=\(values[$0]!)" : $0 }.joined(separator: " ")
+            }
+            return "Text: " + (cells.isEmpty ? "leer" : cells.joined(separator: " | "))
+        }
+        return "Zeile: " + masked(message)
+    }
+
+    /// Keeps plain words and small negative numbers (measurements). Everything in quotes and
+    /// everything else with a digit could be a phone number, an ID or a place.
+    static func masked(_ message: String) -> String {
+        var out = "", word = "", quoted = false
+        func keep(_ word: String) -> String {
+            guard word.contains(where: \.isNumber) else { return word }
+            return word.hasPrefix("-") && word.count <= 4 && Int(word) != nil ? word : "#"
+        }
+        for c in message {
+            if c == "\"" {
+                out += quoted ? "…\"" : keep(word) + "\""
+                word = ""
+                quoted.toggle()
+            } else if quoted {
+                continue
+            } else if c.isLetter || c.isNumber || "-_.+@".contains(c) {
+                word.append(c)
+            } else {
+                out += keep(word) + String(c)
+                word = ""
+            }
+        }
+        return String((out + keep(word)).split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(300))
+    }
+
     // MARK: Text
 
     /// A list of { key = value; } blocks. Up to iOS 18 the keys have a long prefix.
     private static func cellText(_ body: String, head: Substring) -> ModemEvent? {
         if body.hasPrefix("<private>") { return .hidden }
-        var cells: [Cell] = []
-        for block in body.split(separator: "{").dropFirst() {
+        return .cells(slot: slot(head), blocks(body).compactMap(cell), complete: true)
+    }
+
+    private static func blocks(_ body: String) -> [[String: String]] {
+        body.split(separator: "{").dropFirst().map { block in
             var values: [String: String] = [:]
             for entry in (block.split(separator: "}", omittingEmptySubsequences: false).first ?? "").split(separator: ";") {
                 let pair = entry.split(separator: "=", maxSplits: 1)
@@ -48,9 +97,8 @@ public enum LogLine {
                 let key = clean(pair[0]).lowercased()
                 values[key] = clean(pair[1])
             }
-            if let cell = cell(values) { cells.append(cell) }
+            return values
         }
-        return .cells(slot: slot(head), cells, complete: true)
     }
 
     private static func clean(_ text: Substring) -> String {
@@ -77,14 +125,14 @@ public enum LogLine {
         case "GSM": technology = .gsm
         case "UMTS", "UTRAN", "TDSCDMA": technology = .umts
         case "LTE": technology = .lte
-        case "NR": technology = .nr
+        case let name where name.hasPrefix("NR"): technology = .nr // also "NRNSA" and the like
         default: return nil
         }
         let type = (v["celltype"] ?? v["type"] ?? "").lowercased().replacingOccurrences(of: "celltype", with: "")
         let mcc = number("mcc").flatMap { (200...999).contains($0) ? $0 : nil }
         let channel = technology == .nr ? number("nrarfcn", "arfcn", "uarfcn") : number("uarfcn", "earfcn", "arfcn")
         return Cell(technology: technology,
-                    role: type != "serving" ? .neighbor : mcc == nil ? .secondary : .serving,
+                    role: type.hasPrefix("neighbo") ? .neighbor : mcc == nil ? .secondary : .serving,
                     mcc: mcc, mnc: mcc == nil ? nil : number("mnc"), area: positive(number("tac", "lac")),
                     cellID: positive(number("cellid")).map(Int64.init), physicalID: number("pid", "pci"),
                     band: positive(number("bandinfo", "band")), channel: channel,

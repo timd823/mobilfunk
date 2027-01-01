@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.1.1
+
+- 5G NSA wird auch erkannt, wenn nur ein Teil der Meldungen die 5G-Zelle nennt
+- Live: Wischen auf dem Diagramm scrollt, Antippen zeigt den Wert
+- Diagnose zeigt das Format unbekannter Meldungen, ohne Inhalte
+
 ## 0.1.0
 
 - Live: Verbindungsart, Band, Frequenz, Kanalbreite, Funkzelle, Signalwerte mit Verlauf und Nachbarzellen

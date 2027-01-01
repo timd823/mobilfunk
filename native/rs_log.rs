@@ -40,7 +40,11 @@ fn is_comm_center(path: &str) -> bool {
 fn is_wanted(subsystem: &str, message: &str) -> bool {
     match subsystem {
         "com.apple.telephony.bb" => message.contains("Bin=["),
-        "com.apple.CommCenter" => message.contains("CellInfo") && message.contains("info=("),
+        "com.apple.CommCenter" => {
+            (message.contains("CellInfo") && message.contains("info=("))
+                // Only for the diagnosis, where the numbers are masked.
+                || ["RSRP", "rsrp", "SignalStrength", "signal strength"].iter().any(|w| message.contains(w))
+        }
         _ => false,
     }
 }
@@ -185,6 +189,7 @@ mod tests {
     fn only_lines_about_the_network_are_wanted() {
         assert!(is_wanted("com.apple.telephony.bb", "QMI: Svc=0x03(NAS) Ind Bin=[AQ==]"));
         assert!(is_wanted("com.apple.CommCenter", "cellMonitorUpdate info:<CellInfo info=("));
+        assert!(is_wanted("com.apple.CommCenter", "rsrp=-90"));
         assert!(!is_wanted("com.apple.CommCenter", "phoneNumber=1"));
         assert!(!is_wanted("com.apple.wifi", "Bin=[AQ==]"));
         assert!(is_comm_center("/System/Library/Frameworks/CoreTelephony.framework/Support/CommCenter"));

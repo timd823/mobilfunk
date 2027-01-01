@@ -25,7 +25,8 @@ final class RadioMonitor: ObservableObject {
         var useful = 0
         /// Messages whose contents iOS hides.
         var hidden = 0
-        var others: [String: Int] = [:]
+        /// How often each format of message came.
+        var formats: [String: Int] = [:]
         fileprivate(set) var lastUseful: Date?
         fileprivate(set) var lastHidden: Date?
         fileprivate(set) var readingSince: Date?
@@ -63,6 +64,12 @@ final class RadioMonitor: ObservableObject {
     var placesDenied: Bool { Settings.savesPlaces && keeper.isDenied }
     /// What was measured but is not stored yet.
     var unsaved: [Sample] { recorder.current }
+
+    /// SIM slots that iOS shows 5G NSA for. The names of the services end with the number of the slot.
+    private static var nsaSlots: Set<Int> {
+        let names = CTTelephonyNetworkInfo().serviceCurrentRadioAccessTechnology ?? [:]
+        return Set(names.filter { $0.value == CTRadioAccessTechnologyNRNSA }.compactMap { $0.key.last?.wholeNumberValue })
+    }
 
     /// What iOS tells every app: only the technology, without band or cell.
     static var publicTechnology: String? {
@@ -181,8 +188,9 @@ final class RadioMonitor: ObservableObject {
             if interrupted == nil { interrupted = Date() }
             if lastError != message { note("Verbindung: \(message)") }
             lastError = message
-        case .event(let event):
-            apply(event)
+        case .event(let event, let outline):
+            if counting.formats.count < 200 || counting.formats[outline] != nil { counting.formats[outline, default: 0] += 1 }
+            if let event { apply(event) }
         }
     }
 
@@ -197,13 +205,13 @@ final class RadioMonitor: ObservableObject {
             counting.hidden += 1
             counting.lastHidden = Date()
             return
-        case .other(let name):
-            counting.others[name, default: 0] += 1
+        case .other:
             return
         }
         lastSlot = slot ?? lastSlot
         var state = states[lastSlot] ?? RadioState()
         state.apply(event, at: Date())
+        state.systemSaysNSA = Self.nsaSlots.contains(lastSlot)
         states[lastSlot] = state
         // The chart should not stay empty for the first seconds.
         if history[lastSlot] == nil { addPoint(lastSlot, state) }
@@ -220,6 +228,8 @@ final class RadioMonitor: ObservableObject {
 
     private func tick() {
         diagnosis = counting
+        let nsa = Self.nsaSlots
+        for (slot, state) in states where state.systemSaysNSA != nsa.contains(slot) { states[slot]!.systemSaysNSA.toggle() }
         guard status == .reading, !diagnosis.needsProfile else { return }
         let place = Settings.savesPlaces ? keeper.place : nil
         var done: [Sample] = []

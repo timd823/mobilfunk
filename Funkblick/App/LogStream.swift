@@ -6,7 +6,8 @@ import Foundation
 final class LogStream: @unchecked Sendable {
     enum Update {
         case connecting, reading, failed(String)
-        case event(ModemEvent)
+        /// `outline` shows the format of the message, for the diagnosis.
+        case event(ModemEvent?, outline: String)
     }
 
     /// Called on the thread of the stream.
@@ -128,7 +129,10 @@ final class LogStream: @unchecked Sendable {
             announced = true
             send(.reading)
         }
-        if kind == RS_LOG_LINE, let text, let event = LogLine.parse(String(cString: text)) { send(.event(event)) }
+        if kind == RS_LOG_LINE, let text {
+            let message = String(cString: text)
+            send(.event(LogLine.parse(message), outline: LogLine.outline(message)))
+        }
         return !isStopped
     }
 }

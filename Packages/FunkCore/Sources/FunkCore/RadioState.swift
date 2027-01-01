@@ -12,27 +12,50 @@ public struct RadioState: Equatable, Sendable {
     public private(set) var neighbors: [Cell] = []
     public private(set) var signal = Signal()
     public private(set) var updated: Date?
+    /// iOS itself says the 5G symbol stands for 5G NSA. It tells every app that much, and sometimes
+    /// it is all there is: not every message about LTE mentions the 5G cell next to it.
+    public var systemSaysNSA = false
+
     private var fromPacket = false
+    /// The 5G cell next to LTE, as the packets and as the text report it. One may know it and the other not.
+    private var packetNR: [Cell] = []
+    private var textNR: [Cell] = []
+    /// When a message named only the 5G cell. Then the ones about LTE say nothing about it.
+    private var separateNR: Date?
 
     public init() {}
 
     public mutating func apply(_ event: ModemEvent, at time: Date) {
         switch event {
         case .cells(_, let cells, let complete):
-            let inUse = cells.filter { $0.role != .neighbor }
-            // The text knows the neighbours, but less about the cell in use than the packet.
-            let keep = complete && fromPacket && !inUse.isEmpty && inUse.first { $0.role == .serving }?.key == serving?.key
-            if !keep {
-                if inUse.first(where: { $0.role == .serving })?.key != serving?.key {
-                    // Values of the cell before must not stick to the new one.
-                    signal = Signal()
-                    if !complete { neighbors = [] }
-                }
-                active = inUse.filter { $0.role == .serving } + inUse.filter { $0.role == .secondary }
-                fromPacket = !complete
-            }
-            if complete { neighbors = cells.filter { $0.role == .neighbor } }
             updated = time
+            if complete { neighbors = cells.filter { $0.role == .neighbor } }
+            let secondary = cells.filter { $0.role == .secondary }
+            let new = cells.first { $0.role == .serving }
+            if new == nil, !secondary.isEmpty, let serving, serving.technology == .lte {
+                separateNR = time
+                if complete { textNR = secondary } else { packetNR = secondary }
+                active = [serving] + secondary
+                return
+            }
+            if new?.key != serving?.key {
+                // Values of the cell before must not stick to the new one.
+                signal = Signal()
+                if !complete { neighbors = [] }
+                (packetNR, textNR, separateNR, fromPacket) = ([], [], nil, false)
+            }
+            let separate = separateNR.map { time.timeIntervalSince($0) < 60 } ?? false
+            if complete {
+                if !(separate && secondary.isEmpty) { textNR = secondary }
+            } else if !(separate && secondary.isEmpty) {
+                // The packets saw 5G end, so an older text is out of date.
+                if secondary.isEmpty, !packetNR.isEmpty { textNR = [] }
+                packetNR = secondary
+            }
+            // The text knows less about the cell in use than the packet.
+            let main = complete && fromPacket && new != nil ? serving : new
+            if !complete { fromPacket = true }
+            active = (main.map { [$0] } ?? []) + (packetNR.isEmpty ? textNR : packetNR)
         case .signal(_, let new):
             signal = new
             updated = time
@@ -49,7 +72,7 @@ public struct RadioState: Equatable, Sendable {
         switch serving.technology {
         case .gsm: return .gsm
         case .umts: return .umts
-        case .lte: return secondary?.technology == .nr || signal.nr != nil ? .nsa : .lte
+        case .lte: return secondary?.technology == .nr || signal.nr != nil || systemSaysNSA ? .nsa : .lte
         case .nr: return .sa
         }
     }

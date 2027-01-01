@@ -152,7 +152,7 @@ struct ConnectionView: View {
     }
 }
 
-/// What arrives, to find out why something is missing. Contains neither places, cells nor phone numbers.
+/// What arrives, to find out why something is missing. Shows the formats of the messages, not their contents.
 struct DiagnosisView: View {
     @EnvironmentObject var monitor: RadioMonitor
 
@@ -164,7 +164,7 @@ struct DiagnosisView: View {
         let machine = withUnsafeBytes(of: &size.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         return (["Funkblick \(version), iOS \(UIDevice.current.systemVersion), \(machine)",
                  "Zellen und Empfang: \(d.useful), verborgen: \(d.hidden)"]
-            + d.others.sorted { $0.value > $1.value }.prefix(40).map { "\($0.key): \($0.value)" }
+            + d.formats.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { "\($0.value)× \($0.key)" }
             + [""] + monitor.messages.suffix(60)).joined(separator: "\n")
     }
 

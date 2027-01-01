@@ -92,6 +92,11 @@ public struct ModemPacket {
         self.fields = fields
     }
 
+    /// Name, and the type and size of each field: shows which layout a modem uses, without any value.
+    public var outline: String {
+        ([name] + fields.map { String(format: "%02x:%d%@", $0.type, $0.value.count, $0.value.isZero ? "-" : "") }).joined(separator: " ")
+    }
+
     private func field(_ type: Int) -> Bytes? { fields.first { $0.type == type }?.value }
 
     /// SIM slot (1 or 2). QMI has it in the log line instead.
@@ -119,9 +124,15 @@ public struct ModemPacket {
     /// Takes the newest layout that is there.
     private func first(_ layouts: [(type: Int, size: Int)], prefix: Int, _ read: (Bytes, Int) -> Cell?) -> [Cell] {
         for layout in layouts {
-            guard let value = field(layout.type), !value.isZero, value.count > prefix,
-                  (value.count - prefix) % layout.size == 0 else { continue }
-            let cells = stride(from: prefix, to: value.count, by: layout.size).enumerated().compactMap { i, start -> Cell? in
+            guard let value = field(layout.type), !value.isZero, value.count > prefix else { continue }
+            var size = layout.size
+            if (value.count - prefix) % size != 0 {
+                // A newer iOS may have added something at the end of each entry.
+                let count = prefix == 1 ? value.number(0, 1) ?? 0 : 1
+                guard count > 0, (value.count - prefix) % count == 0, (value.count - prefix) / count > size else { continue }
+                size = (value.count - prefix) / count
+            }
+            let cells = stride(from: prefix, to: value.count, by: size).enumerated().compactMap { i, start -> Cell? in
                 guard let entry = value.slice(start, layout.size), !entry.isZero, var cell = read(entry, layout.type),
                       cell.channel != nil || cell.cellID != nil else { return nil }
                 if i > 0 && cell.technology != .nr { cell.role = .neighbor }
