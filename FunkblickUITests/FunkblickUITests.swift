@@ -8,10 +8,11 @@ final class FunkblickUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
     }
 
-    private func launch() {
+    /// `scene` stays in one part of the made-up drive, see Demo.lines.
+    private func launch(scene: Int? = nil) {
+        app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"] + (scene.map { ["-demoScene", String($0)] } ?? [])
         app.launch()
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if alert.waitForExistence(timeout: 4) {
@@ -41,10 +42,9 @@ final class FunkblickUITests: XCTestCase {
     private func open(_ tab: String) { app.tabBars.buttons[tab].tap() }
 
     func test1Live() {
-        launch()
+        // LTE 1800 plus 5G 3500
+        launch(scene: 0)
         expect("Simulator: Alle Werte sind erfunden")
-        XCTAssertTrue(app.staticTexts["mode"].waitForExistence(timeout: 15))
-        // The demo drive starts with LTE 1800 plus 5G 3500 ...
         expect("Band", "B3", "1800 MHz")
         XCTAssertEqual(app.staticTexts["mode"].label, "5G NSA")
         expect("Dazu 5G")
@@ -53,17 +53,33 @@ final class FunkblickUITests: XCTestCase {
         expect("Telekom")
         expect("Stärke (RSRP)", "dBm")
         picture("01-live")
-        // ... and changes to LTE 900 after a while.
-        expect("Band", "B8", "900 MHz", within: 60)
+
+        // LTE 900
+        launch(scene: 1)
+        expect("Band", "B8", "900 MHz")
         XCTAssertEqual(app.staticTexts["mode"].label, "LTE")
+        XCTAssertFalse(element("Dazu 5G").exists)
+        sleep(15)
         picture("02-live-lte")
         app.swipeUp()
         expect("Sendemast", "102033 / 2")
         expect("Nachbarzellen")
         expect("806\u{00A0}MHz")
         picture("03-live-unten")
-        app.swipeDown()
-        expect("5G SA", within: 60)
+
+        // 5G on its own
+        launch(scene: 2)
+        expect("Band", "n1", "2100 MHz")
+        XCTAssertEqual(app.staticTexts["mode"].label, "5G SA")
+    }
+
+    /// The page follows the modem without being touched.
+    func test1LiveChanges() {
+        launch()
+        let mode = app.staticTexts["mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 15))
+        let other = NSPredicate(format: "label != %@", mode.label)
+        wait(for: [expectation(for: other, evaluatedWith: mode)], timeout: 60)
     }
 
     func test2Statistics() {

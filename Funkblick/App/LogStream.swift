@@ -56,9 +56,11 @@ final class LogStream: @unchecked Sendable {
     private func run(ip: String, manual: UInt16, pairing: Data) {
         send(.connecting)
         wait(0.5)
+        // The tests can stay in one scene of the drive.
+        let scene = UserDefaults.standard.object(forKey: "demoScene") == nil ? nil : UserDefaults.standard.integer(forKey: "demoScene")
         var step = 0
         while !isStopped {
-            for line in Demo.lines(step: step) { line.withCString { _ = take(RS_LOG_LINE, $0) } }
+            for line in Demo.lines(step: scene.map { $0 * 12 + step % 12 } ?? step) { line.withCString { _ = take(RS_LOG_LINE, $0) } }
             step += 1
             wait(2.5)
         }
