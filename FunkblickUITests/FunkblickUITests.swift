@@ -11,8 +11,8 @@ final class FunkblickUITests: XCTestCase {
     }
 
     /// `scene` stays in one part of the made-up drive, see Demo.lines.
-    private func launch(scene: Int? = nil) {
-        app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"] + (scene.map { ["-demoScene", String($0)] } ?? [])
+    private func launch(scene: Int? = nil, more: [String] = []) {
+        app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"] + (scene.map { ["-demoScene", String($0)] } ?? []) + more
         app.launch()
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if alert.waitForExistence(timeout: 4) {
@@ -149,6 +149,29 @@ final class FunkblickUITests: XCTestCase {
         open("Statistik")
         expect("Noch keine Daten")
         picture("12-statistik-leer")
+    }
+
+    /// Shows up once after an update, and later on the connection page.
+    func test4News() {
+        launch(more: ["-seenVersion", "0.1.1"])
+        XCTAssertTrue(app.navigationBars["Was ist neu"].waitForExistence(timeout: 10))
+        expect("Version 0.1.3")
+        expect("Version 0.1.2")
+        XCTAssertFalse(element("Version 0.1.1").exists)
+        picture("16-was-ist-neu")
+        app.buttons["Weiter"].tap()
+        expect("Empfang:")
+        XCTAssertFalse(app.navigationBars["Was ist neu"].exists)
+
+        launch()
+        expect("Empfang:")
+        XCTAssertFalse(app.navigationBars["Was ist neu"].exists, "kommt ein zweites Mal")
+        open("Verbindung")
+        app.swipeUp()
+        app.swipeUp()
+        element("Was ist neu").tap()
+        expect("Version 0.1.3")
+        picture("17-alle-aenderungen")
     }
 
     /// scripts/test-simulator.sh switches the simulator to dark before this one.

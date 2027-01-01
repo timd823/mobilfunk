@@ -6,8 +6,9 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    # Shown in the app and in the release title. Every version has a section in CHANGELOG.md.
-    MARKETING_VERSION: "0.1.2"
+    # Shown in the app and in the release title. Every version has a section in CHANGELOG.md,
+    # which the app shows after an update.
+    MARKETING_VERSION: "0.1.3"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
@@ -25,6 +26,8 @@ targets:
     platform: iOS
     sources:
       - path: Funkblick
+      - path: CHANGELOG.md
+        buildPhase: resources
     dependencies:
       - package: FunkCore
       - target: FunkblickWidget

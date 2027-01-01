@@ -30,6 +30,13 @@ struct ConnectionView: View {
                         TextField("0", value: $port, format: .number.grouping(.never)).multilineTextAlignment(.trailing).keyboardType(.numberPad)
                     }
                     NavigationLink("Diagnose") { DiagnosisView() }
+                    NavigationLink {
+                        ChangelogList(releases: Changelog.all)
+                            .navigationTitle("Was ist neu")
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        LabeledContent("Was ist neu", value: "Version \(Changelog.version)")
+                    }
                     NavigationLink("Über Funkblick") { AboutView() }
                 } header: {
                     Text("Erweitert")

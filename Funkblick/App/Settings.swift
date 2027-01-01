@@ -18,6 +18,13 @@ enum Settings {
         get { store.bool(forKey: "recording") }
         set { store.set(newValue, forKey: "recording") }
     }
+    static var hasRecorded: Bool { store.object(forKey: "recording") != nil }
+
+    /// Up to this version the person has seen what is new.
+    static var seenVersion: String? {
+        get { store.string(forKey: "seenVersion") }
+        set { store.set(newValue, forKey: "seenVersion") }
+    }
 }
 
 /// Stores the pairing with this iPhone inside the app's Documents folder.

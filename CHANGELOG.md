@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.1.3
+
+- Nach jedem Update zeigt Funkblick einmal, was neu ist
+- Alle Änderungen stehen auch unter „Verbindung › Was ist neu“
+
 ## 0.1.2
 
 - Empfang in dBm und SINR auch aus den Messungen, die iOS für seine eigenen Dienste macht

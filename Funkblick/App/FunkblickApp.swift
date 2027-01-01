@@ -14,6 +14,8 @@ final class AppModel: ObservableObject {
     let vpn = LocalDevVPN()
     let network = NetworkWatch()
     @Published private(set) var hasPairing = isSimulator || PairingStore.load() != nil
+    /// Empty once the person has read them.
+    @Published private(set) var news = Changelog.unseen(isUpdate: Settings.hasRecorded || PairingStore.load() != nil)
     private(set) lazy var pairing = PairingController(monitor: monitor) { [weak self] in self?.hasPairing = true }
 
     init() {
@@ -21,6 +23,11 @@ final class AppModel: ObservableObject {
             guard let self, !first, case .failed = self.monitor.status else { return }
             self.monitor.restart()
         }
+    }
+
+    func readNews() {
+        Settings.seenVersion = Changelog.version
+        news = []
     }
 
     func removePairing() {
@@ -82,6 +89,7 @@ struct ContentView: View {
     @EnvironmentObject var vpn: LocalDevVPN
     @Environment(\.openURL) private var openURL
     @State private var tab = Tab.live
+    @State private var showsNews = false
     enum Tab { case live, statistics, map, connection }
 
     private var hasProblem: Bool {
@@ -102,7 +110,10 @@ struct ContentView: View {
                 .tag(Tab.connection)
         }
         .tint(Style.accent)
-        .alert("LocalDevVPN fehlt", isPresented: $vpn.showMissing) {
+        .onAppear { showsNews = !model.news.isEmpty }
+        .sheet(isPresented: $showsNews, onDismiss: { model.readNews() }) { NewsView(releases: model.news) }
+        // iOS drops an alert that comes while a sheet is open, so it waits.
+        .alert("LocalDevVPN fehlt", isPresented: Binding(get: { vpn.showMissing && model.news.isEmpty }, set: { vpn.showMissing = $0 })) {
             Button("Im App Store ansehen") { openURL(LocalDevVPN.appStore) }
             Button("Später", role: .cancel) {}
         } message: {
