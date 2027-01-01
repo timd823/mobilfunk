@@ -35,7 +35,7 @@ Alles bleibt auf dem iPhone. Aus Protokollzeilen wird nur der Teil mit Zellen un
 
 ## Installieren
 
-Die IPA ist nicht signiert. Sie lässt sich mit SideStore, AltStore, LiveContainer oder Sideloadly installieren. Jeder Lauf unter „Actions“ legt sie als `Funkblick-IPA` ab, auf `main` erscheint sie auch unter „Releases“.
+Die IPA ist nicht signiert. Sie lässt sich mit SideStore, AltStore, LiveContainer oder Sideloadly installieren. Die neueste Version, die alle Tests bestanden hat, liegt unter [Releases](https://github.com/timd823/mobilfunk/releases).
 
 ## Aufbau
 

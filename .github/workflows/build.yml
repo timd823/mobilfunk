@@ -97,7 +97,8 @@ jobs:
 
   release:
     name: Beta veröffentlichen
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # The newest build that passed all tests, from any branch this workflow runs on.
+    if: github.event_name == 'push'
     needs: [core, bridge, simulator, ipa]
     runs-on: ubuntu-latest
     permissions:
