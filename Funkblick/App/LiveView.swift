@@ -190,7 +190,7 @@ private struct HistoryCard: View {
                 Text("Der Verlauf erscheint nach ein paar Sekunden.").font(.subheadline).foregroundStyle(.secondary)
             } else {
                 chart(entries)
-                Text("Nur die Hauptzelle, höchstens die letzten 15 Minuten.").font(.caption).foregroundStyle(.secondary)
+                Text("Nur die Hauptzelle, höchstens die letzten 15 Minuten. Antippen zeigt einen Wert.").font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -233,7 +233,16 @@ private struct HistoryCard: View {
             }
         }
         .chartXScale(range: .plotDimension(endPadding: 24))
-        .chartXSelection(value: $selected)
+        // Tapping picks a moment. chartXSelection would take the swipes that scroll the page.
+        .chartOverlay { proxy in
+            GeometryReader { space in
+                Color.clear.contentShape(Rectangle()).onTapGesture { place in
+                    guard let plot = proxy.plotFrame else { return }
+                    let time: Date? = proxy.value(atX: place.x - space[plot].origin.x)
+                    selected = selected == nil ? time : nil
+                }
+            }
+        }
         .frame(height: 170)
         .accessibilityIdentifier("history")
     }
