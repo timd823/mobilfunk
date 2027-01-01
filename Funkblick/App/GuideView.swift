@@ -40,6 +40,7 @@ struct GuideView: View {
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
+        .tint(Style.accent)
         .sensoryFeedback(.success, trigger: phase) { _, new in new == .turnOn }
     }
 

@@ -10,6 +10,11 @@ final class FunkblickUITests: XCTestCase {
         app = XCUIApplication()
     }
 
+    override func record(_ issue: XCTIssue) {
+        picture("99-fehler")
+        super.record(issue)
+    }
+
     /// `scene` stays in one part of the made-up drive, see Demo.lines.
     private func launch(scene: Int? = nil, more: [String] = []) {
         app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"] + (scene.map { ["-demoScene", String($0)] } ?? []) + more
@@ -39,7 +44,12 @@ final class FunkblickUITests: XCTestCase {
         add(shot)
     }
 
-    private func open(_ tab: String) { app.tabBars.buttons[tab].tap() }
+    private func open(_ tab: String, line: UInt = #line) {
+        let button = app.tabBars.buttons[tab]
+        button.tap()
+        let chosen = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: button)
+        XCTAssertEqual(XCTWaiter().wait(for: [chosen], timeout: 10), .completed, "\(tab) öffnet sich nicht", line: line)
+    }
 
     func test1Live() {
         // LTE 1800 plus 5G 3500
