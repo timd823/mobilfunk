@@ -169,10 +169,13 @@ struct DiagnosisView: View {
         var size = utsname()
         uname(&size)
         let machine = withUnsafeBytes(of: &size.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        return (["Funkblick \(version), iOS \(UIDevice.current.systemVersion), \(machine)",
-                 "Zellen und Empfang: \(d.useful), verborgen: \(d.hidden)"]
-            + d.formats.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { "\($0.value)× \($0.key)" }
-            + [""] + monitor.messages.suffix(60)).joined(separator: "\n")
+        var lines = ["Funkblick \(version), iOS \(UIDevice.current.systemVersion), \(machine)",
+                     "Zellen und Empfang: \(d.useful), verborgen: \(d.hidden)", "Jetzt: \(monitor.connections)", "", "Frequenzen"]
+        lines += d.frequencies.values.sorted { $0.time > $1.time }.prefix(30).map(\.text)
+        lines += ["", "Meldungen"]
+        lines += d.formats.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { "\($0.value)× \($0.key)" }
+        lines += [""] + monitor.messages.suffix(60)
+        return lines.joined(separator: "\n")
     }
 
     var body: some View {

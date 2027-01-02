@@ -8,6 +8,10 @@ struct Bytes {
     var count: Int { data.count }
     var isZero: Bool { data.allSatisfy { $0 == 0 } }
 
+    func hex(longest: Int) -> String {
+        data.prefix(longest).map { String(format: "%02x", $0) }.joined() + (data.count > longest ? "…" : "")
+    }
+
     func slice(_ start: Int, _ length: Int) -> Bytes? {
         guard start >= 0, length >= 0, start + length <= data.count else { return nil }
         return Bytes(data[start..<start + length])
@@ -102,8 +106,17 @@ public struct ModemPacket {
     /// Name, and the type and size of each field: shows which layout a modem uses, without any value.
     /// Only for messages about the network, the others have too many shapes.
     public var outline: String {
-        guard service == (kind == .qmi ? 3 : 9), !isRequest else { return name + (isRequest ? " Anfrage" : "") }
+        guard (kind == .qmi ? [3, 0x22, 0x2a] : [9]).contains(service), !isRequest else { return name + (isRequest ? " Anfrage" : "") }
         return ([name] + fields.map { String(format: "%02x:%d%@", $0.type, $0.value.count, $0.value.isZero ? "-" : "") }).joined(separator: " ")
+    }
+
+    /// On which frequencies the modem works right now: its "Frequency Report" (NAS 0x555B), and what
+    /// it tells the Wi-Fi chip so that the two do not disturb each other (COEX 0x21 and 0x22).
+    /// The layout of the 5G part is not published, so the diagnosis shows the bytes.
+    /// They hold frequencies and bandwidths, but no cell ID, place or phone number.
+    public var frequencyBytes: String? {
+        guard kind == .qmi, !isRequest, service == 3 && message == 0x555b || service == 0x22 && [0x21, 0x22].contains(message) else { return nil }
+        return fields.filter { !$0.value.isZero }.map { String(format: "%02x:", $0.type) + $0.value.hex(longest: 124) }.joined(separator: " ")
     }
 
     private func field(_ type: Int) -> Bytes? { fields.first { $0.type == type }?.value }

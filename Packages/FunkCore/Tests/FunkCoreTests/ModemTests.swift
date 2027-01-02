@@ -219,4 +219,43 @@ final class ModemTests: XCTestCase {
         guard case .cells(_, let cells, _)? = LogLine.parse(line) else { return XCTFail() }
         XCTAssertEqual(cells.map(\.role), [.serving, .neighbor])
     }
+
+    func testNeighboursStayForAWhile() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let a = Cell(technology: .lte, role: .serving, mcc: 262, mnc: 2, cellID: 300, channel: 100)
+        let b = Cell(technology: .lte, role: .neighbor, physicalID: 7, channel: 1300)
+        let c = Cell(technology: .lte, role: .neighbor, mcc: 262, mnc: 2, cellID: 301)
+        var s = RadioState()
+        s.apply(.cells(slot: 1, [a, b, c], complete: true), at: now)
+        s.apply(.cells(slot: 1, [a], complete: true), at: now + 30)
+        s.apply(.cells(slot: 1, [a], complete: false), at: now + 60)
+        XCTAssertEqual(s.neighbors, [b, c])
+        // Seen again, and the other one is the cell in use now.
+        var used = c
+        used.role = .serving
+        s.apply(.cells(slot: 1, [used, b], complete: true), at: now + 90)
+        XCTAssertEqual(s.neighbors, [b])
+        s.apply(.cells(slot: 1, [used], complete: true), at: now + 200)
+        XCTAssertEqual(s.neighbors, [b])
+        s.apply(.cells(slot: 1, [used], complete: true), at: now + 211)
+        XCTAssertEqual(s.neighbors, [])
+    }
+
+    func testFrequencyBytes() throws {
+        func line(_ service: UInt8, _ message: Int, _ fields: [(UInt8, [UInt8])], answer: Bool = true) -> String {
+            var data = Demo.qmi(message: message, fields.map { (type: $0.0, value: $0.1) })
+            data[4] = service
+            if !answer { data[6] = 0 }
+            return "QMI: Sim=1 Bin=[\(data.base64EncodedString())]"
+        }
+        let band: [UInt8] = [0x9e, 7, 0, 0, 20, 0, 0, 0]
+        let found = try XCTUnwrap(LogLine.frequencies(line(0x22, 0x21, [(0x10, band), (0x11, [0, 0])])))
+        XCTAssertEqual(found.text, "QMI 22/0021 10:9e07000014000000")
+        XCTAssertEqual(found.layout, "QMI 22/0021 10:8 11:2-")
+        XCTAssertNotNil(LogLine.frequencies(line(3, 0x555b, [(0xb2, band)])))
+        XCTAssertNil(LogLine.frequencies(line(3, 0x555b, [(0xb2, band)], answer: false)))
+        // Messages with cell IDs never show their bytes.
+        for message in [0x5556, 0x0051, 0x004e, 0x0034] { XCTAssertNil(LogLine.frequencies(line(3, message, [(0xb2, band)]))) }
+        XCTAssertNil(LogLine.frequencies(line(1, 0x21, [(0x10, band)])))
+    }
 }

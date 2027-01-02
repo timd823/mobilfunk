@@ -16,6 +16,9 @@ public struct RadioState: Equatable, Sendable {
     /// it is all there is: not every message about LTE mentions the 5G cell next to it.
     public var systemSaysNSA = false
 
+    /// Neighbours come rarely, and most messages leave them out. So they stay for a while.
+    static let neighborLife: TimeInterval = 120
+    private var neighborSeen: [String: Date] = [:]
     private var fromPacket = false
     /// The 5G cell next to LTE, as the packets and as the text report it. One may know it and the other not.
     private var packetNR: [Cell] = []
@@ -29,7 +32,8 @@ public struct RadioState: Equatable, Sendable {
         switch event {
         case .cells(_, let cells, let complete):
             updated = time
-            if complete { neighbors = cells.filter { $0.role == .neighbor } }
+            if cells.isEmpty { neighbors = [] } // no network at all
+            keepNeighbors(cells.filter { $0.role == .neighbor }, inUse: cells.filter { $0.role != .neighbor }, at: time)
             let secondary = cells.filter { $0.role == .secondary }
             let new = cells.first { $0.role == .serving }
             if new == nil, !secondary.isEmpty, let serving, serving.technology == .lte {
@@ -41,7 +45,6 @@ public struct RadioState: Equatable, Sendable {
             if new?.key != serving?.key {
                 // Values of the cell before must not stick to the new one.
                 signal = Signal()
-                if !complete { neighbors = [] }
                 (packetNR, textNR, separateNR, fromPacket) = ([], [], nil, false)
             }
             let separate = separateNR.map { time.timeIntervalSince($0) < 60 } ?? false
@@ -68,6 +71,16 @@ public struct RadioState: Equatable, Sendable {
         case .hidden, .other:
             break
         }
+    }
+
+    private mutating func keepNeighbors(_ new: [Cell], inUse: [Cell], at time: Date) {
+        for cell in new {
+            neighborSeen[cell.key] = time
+            if let i = neighbors.firstIndex(where: { $0.key == cell.key }) { neighbors[i] = cell } else { neighbors.append(cell) }
+        }
+        let used = Set(inUse.map(\.key))
+        neighbors.removeAll { used.contains($0.key) || time.timeIntervalSince(neighborSeen[$0.key] ?? .distantPast) > Self.neighborLife }
+        neighborSeen = neighborSeen.filter { entry in neighbors.contains { $0.key == entry.key } }
     }
 
     public var serving: Cell? { active.first { $0.role == .serving } }

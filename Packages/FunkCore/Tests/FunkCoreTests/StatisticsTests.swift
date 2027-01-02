@@ -30,8 +30,9 @@ final class StatisticsTests: XCTestCase {
         XCTAssertEqual(s.serving?.bandName, "B8")
         XCTAssertNil(s.values)
         XCTAssertEqual(s.mode, .lte)
-        XCTAssertTrue(s.neighbors.isEmpty)
+        XCTAssertEqual(s.neighbors.count, 2, "the neighbours are still around")
         s.apply(.cells(slot: 1, [], complete: false), at: begin)
+        XCTAssertTrue(s.neighbors.isEmpty)
         XCTAssertEqual(s.mode, .none)
     }
 

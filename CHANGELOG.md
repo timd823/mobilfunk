@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.1.5
+
+- Nachbarzellen bleiben zwei Minuten stehen, statt sofort wieder zu verschwinden
+- Die Diagnose zeigt jetzt auch, auf welchen Frequenzen das Modem arbeitet. Damit lässt sich als Nächstes das 5G-Band finden
+
 ## 0.1.4
 
 - Verbinden geht jetzt auch ohne WLAN: Funkblick sagt dir, wann du die mobilen Daten kurz aus- und wieder einschalten sollst

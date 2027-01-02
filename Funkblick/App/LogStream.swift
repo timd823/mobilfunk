@@ -8,6 +8,8 @@ final class LogStream: @unchecked Sendable {
         case connecting, reading, failed(String)
         /// `outline` shows the format of the message, for the diagnosis.
         case event(ModemEvent?, outline: String)
+        /// Bytes of a message about frequencies, for the diagnosis.
+        case frequencies(layout: String, text: String)
     }
 
     /// Called on the thread of the stream.
@@ -133,6 +135,7 @@ final class LogStream: @unchecked Sendable {
         }
         if kind == RS_LOG_LINE, let text {
             let message = String(cString: text)
+            if let found = LogLine.frequencies(message) { send(.frequencies(layout: found.layout, text: found.text)) }
             send(.event(reader.read(message), outline: LogLine.outline(message)))
         }
         return !isStopped

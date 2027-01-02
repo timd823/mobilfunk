@@ -27,6 +27,8 @@ final class RadioMonitor: ObservableObject {
         var hidden = 0
         /// How often each format of message came.
         var formats: [String: Int] = [:]
+        /// The newest message about frequencies for each connection and layout.
+        var frequencies: [String: (time: Date, text: String)] = [:]
         fileprivate(set) var lastUseful: Date?
         fileprivate(set) var lastHidden: Date?
         fileprivate(set) var readingSince: Date?
@@ -191,7 +193,24 @@ final class RadioMonitor: ObservableObject {
         case .event(let event, let outline):
             if counting.formats.count < 200 || counting.formats[outline] != nil { counting.formats[outline, default: 0] += 1 }
             if let event { apply(event) }
+        case .frequencies(let layout, let text):
+            // The same while on LTE and on 5G, to see what 5G adds.
+            let now = connections, key = "\(now) \(layout)"
+            if counting.frequencies.count < 60 || counting.frequencies[key] != nil { counting.frequencies[key] = (Date(), "[\(now)] \(text)") }
         }
+    }
+
+    /// "1: 5G NSA B1 2142.5/20 MHz" for each SIM: no cell, no operator.
+    var connections: String {
+        states.sorted { $0.key < $1.key }.map { slot, state in
+            var words = ["\(slot):", state.mode.rawValue]
+            for cell in state.active {
+                if let band = cell.bandName { words.append("\(band) \(cell.downlinkMHz ?? 0)/\(cell.bandwidthMHz ?? 0) MHz") }
+            }
+            if state.signal.lte != nil { words.append("LTE-Werte") }
+            if state.signal.nr != nil { words.append("5G-Werte") }
+            return words.joined(separator: " ")
+        }.joined(separator: ", ")
     }
 
     private func apply(_ event: ModemEvent) {

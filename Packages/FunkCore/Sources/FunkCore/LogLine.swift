@@ -91,6 +91,13 @@ public enum LogLine {
         return "Zeile: " + masked(message)
     }
 
+    /// The name, layout and bytes of a message about frequencies, see ModemPacket.frequencyBytes.
+    public static func frequencies(_ message: String) -> (layout: String, text: String)? {
+        guard let start = message.range(of: "Bin=["), let packet = decode(message[start.upperBound...]),
+              let bytes = packet.frequencyBytes, !bytes.isEmpty else { return nil }
+        return (packet.outline, "\(packet.name) \(bytes)")
+    }
+
     /// How an unknown text is spelled: which kinds of characters, not which ones.
     private static func spelling(_ text: Substring) -> String {
         let body = text.prefix { $0 != "]" }
